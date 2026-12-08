@@ -89,7 +89,9 @@ button {
 }
 
 #installBtn {
-  display: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .table-wrap {
@@ -276,10 +278,10 @@ function isIOS() {
 }
 
 if (isInstalled()) {
-  installBtn.style.display = "none";
+  installBtn.style.display = "inline-flex";
   appStatus.textContent = "Ứng dụng đang chạy ở chế độ đã cài đặt.";
 } else if (isIOS()) {
-  installBtn.style.display = "block";
+  installBtn.style.display = "inline-flex";
   appStatus.textContent = "Có thể cài ứng dụng bằng Safari trên iPhone/iPad.";
 } else {
   appStatus.textContent = "Bạn có thể cài ứng dụng trên thiết bị này nếu trình duyệt hỗ trợ.";
@@ -289,7 +291,7 @@ if (isInstalled()) {
 window.addEventListener("beforeinstallprompt", function(e) {
   e.preventDefault();
   deferredPrompt = e;
-  installBtn.style.display = "block";
+  installBtn.style.display = "inline-flex";
 });
 
 async function installApp() {
@@ -322,7 +324,7 @@ async function installApp() {
     }
 
     deferredPrompt = null;
-    installBtn.style.display = "none";
+    installBtn.style.display = "inline-flex";
     return;
   }
 
@@ -337,7 +339,7 @@ async function installApp() {
 
 // Khi cài đặt thành công
 window.addEventListener("appinstalled", function() {
-  installBtn.style.display = "none";
+  installBtn.style.display = "inline-flex";
   appStatus.textContent = "Đã cài đặt ứng dụng thành công.";
   deferredPrompt = null;
 });
