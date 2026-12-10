@@ -1,4 +1,4 @@
-
+﻿
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -254,7 +254,7 @@ th {
 
 <dialog id="passwordDialog"><form id="passwordForm"><h3>ĐỔI MẬT KHẨU</h3><label>Mật khẩu hiện tại<input id="oldPass" type="password" autocomplete="current-password" required></label><label>Mật khẩu mới<input id="newPass" type="password" autocomplete="new-password" required></label><label>Xác nhận mật khẩu mới<input id="confirmPass" type="password" autocomplete="new-password" required></label><div id="passwordNotice" role="status"></div><div class="password-actions"><button type="button" onclick="closePassword()">Hủy</button><button class="btn-duyet" type="submit">Lưu mật khẩu</button></div></form></dialog>
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbwerxOjR_Zuk1NhDDLbYvfAGMHvDZI0CEpSOVpaPyda8eGF6FKojNOpCGdu6ttQtj_gwA/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzMRE4gfwh2FroZOvhlAWuaE-GBqxq7SMWRkHFP9FMH9dNVZrDI-9jQbgKhqnHp88ADJQ/exec";
 
 let data = [];
 let deferredPrompt = null;
@@ -362,6 +362,7 @@ const $ = id => document.getElementById(id);
 const SESSION_KEY = 'khachtham_session_v1:' + API_URL;
 const SESSION_MS = 6 * 60 * 60 * 1000;
 let expiresAt = 0;
+let summaryKey = null, listKey = null, queued = false;
 function saveSession(){
   try{localStorage.setItem(SESSION_KEY,JSON.stringify({token,expiresAt}));}catch(e){}
 }
@@ -380,11 +381,11 @@ async function restoreSession(){
   $("loginForm").hidden=true;message('Đang kiểm tra phiên đăng nhập...');
   token=saved.token;expiresAt=saved.expiresAt;
   try{
-    const d=await api('profile');
+    const d=await api('dashboard',{tungay:$("from").value,denngay:$("to").value});
     const account=d.user||d.profile||d.data||d;
     if(!['TIEUDOAN','DAIDOI'].includes(account.quyen))throw new Error('Không xác minh được quyền tài khoản.');
     if(token!==saved.token||Date.now()>=expiresAt)throw new Error('Phiên đăng nhập đã hết hạn.');
-    showManagement(account);await loadData();
+    showManagement(account);applyDashboard(d);
   }catch(e){clearSession();message(e.message);}
 }
 window.addEventListener('storage',e=>{if(e.key===SESSION_KEY&&token){clearSession(false);message('Phiên đăng nhập đã thay đổi. Vui lòng đăng nhập lại.');}});
@@ -402,7 +403,7 @@ $("loginForm").addEventListener("submit",async e=>{
   e.preventDefault(); const btn=e.submitter; btn.disabled=true;
   try{const d=await api("login",{taikhoan:$("username").value,matkhau:$("password").value});token=d.token;expiresAt=Date.now()+SESSION_MS;saveSession();showManagement(d.user);await loadData();}catch(e){message(e.message);}finally{btn.disabled=false;}
 });
-function clearSession(removeSaved=true){if(removeSaved)removeSavedSession();expiresAt=0;closePassword();generation++;token="";user=null;report=null;data=[];$("management").hidden=true;$("loginForm").hidden=false;$("adminBody").replaceChildren();$("summary").replaceChildren();$("unitSummary").replaceChildren();charts.forEach(c=>c.destroy());charts=[];}
+function clearSession(removeSaved=true){if(removeSaved)removeSavedSession();expiresAt=0;closePassword();generation++;token="";user=null;report=null;data=[];summaryKey=null;listKey=null;queued=false;$("management").hidden=true;$("loginForm").hidden=false;$("adminBody").replaceChildren();$("summary").replaceChildren();$("unitSummary").replaceChildren();charts.forEach(c=>c.destroy());charts=[];}
 async function logout(){try{await api("logout");}catch(e){message(e.message);}finally{clearSession();}}
 function openPassword(){if(!user)return;$("passwordForm").reset();$("passwordNotice").textContent="";$("passwordDialog").showModal();}
 function closePassword(){ $("passwordForm").reset();$("passwordNotice").textContent="";$("passwordDialog").close(); }
@@ -410,7 +411,30 @@ $("passwordDialog").addEventListener("close",()=>$("passwordForm").reset());
 $("passwordForm").addEventListener("submit",async e=>{e.preventDefault();const old=$("oldPass").value,next=$("newPass").value,n=$("passwordNotice"),btn=e.submitter;if(next!==$("confirmPass").value){n.textContent="Mật khẩu xác nhận không khớp.";return;}if(old===next){n.textContent="Mật khẩu mới phải khác mật khẩu hiện tại.";return;}btn.disabled=true;try{await api("changePassword",{matkhaucu:old,matkhaumoi:next,oldPassword:old,newPassword:next});closePassword();alert("Đổi mật khẩu thành công.");}catch(err){n.textContent=err.message;}finally{btn.disabled=false;}});
 function dateString(d){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);}
 function setPeriod(p){const today=dateString(new Date());let d=new Date(today+'T12:00:00+07:00');let start=today;if(p==='week'){const day=new Date(today+'T00:00:00Z').getUTCDay();d.setTime(d.getTime()-((day+6)%7)*86400000);start=dateString(d);}if(p==='month')start=today.slice(0,7)+'-01';if(p==='year')start=today.slice(0,4)+'-01-01';$("from").value=p==='all'?'':start;$("to").value=p==='all'?'':today;loadData();}
-async function loadData(){if(!user||busy)return;busy=true;const g=generation;try{const tungay=$("from").value,denngay=$("to").value;if(tungay&&denngay&&tungay>denngay)throw new Error('Khoảng ngày không hợp lệ.');const d=await api('statistics',{tungay,denngay});const list=user&&user.quyen==='DAIDOI'?await api('list'):null;if(g!==generation)return;report=d;renderSummary(d);if(list){data=list.data;renderTable();}drawCharts(d);message('Cập nhật: '+d.capnhat+(list?' — Danh sách đơn hiển thị tất cả ngày; bộ lọc áp dụng cho thống kê.':''));}catch(e){if(g===generation)message(e.message);}finally{busy=false;}}
+function applyDashboard(d){
+  if(!d.tonghop||!Array.isArray(d.donvi)||!Array.isArray(d.diaphuong))throw new Error('Dữ liệu thống kê không hợp lệ.');
+  const company=user.quyen==='DAIDOI';
+  if(company&&!Array.isArray(d.list))throw new Error('Dữ liệu danh sách không hợp lệ.');
+  const nextSummary=JSON.stringify([d.tonghop,d.donvi,d.diaphuong]);
+  report=d;
+  if(summaryKey!==nextSummary){renderSummary(d);drawCharts(d);summaryKey=nextSummary;}
+  if(company){const nextList=JSON.stringify(d.list);if(listKey!==nextList){data=d.list;renderTable();listKey=nextList;}}
+  message('Cập nhật: '+d.capnhat+(company?' — Danh sách đơn hiển thị tất cả ngày; bộ lọc áp dụng cho thống kê.':''));
+}
+async function loadData(force=true){
+  if(!user)return;
+  if(busy){if(force)queued=true;return;}
+  busy=true;const g=generation;
+  try{
+    const tungay=$("from").value,denngay=$("to").value;
+    if(tungay&&denngay&&tungay>denngay)throw new Error('Khoảng ngày không hợp lệ.');
+    const d=await api('dashboard',{tungay,denngay});
+    if(g!==generation)return;
+    if(tungay!==$("from").value||denngay!==$("to").value){queued=true;return;}
+    applyDashboard(d);
+  }catch(e){if(g===generation)message(e.message);}
+  finally{busy=false;if(queued){queued=false;loadData();}}
+}
 const metrics=[['tongdon','Tổng đơn đăng ký'],['tongkhach','Tổng khách đăng ký'],['daduyet','Đơn đã duyệt'],['khachdaduyet','Khách được duyệt'],['choduyet','Chờ duyệt'],['tuchoi','Từ chối'],['otodaduyet','Ô tô được duyệt'],['xemaydaduyet','Xe máy được duyệt'],['chuacosoluongphuongtien','Đơn thiếu số liệu phương tiện'],['trangthaicu','Trạng thái cũ']];
 function cell(tr,v,tag='td'){const td=document.createElement(tag);td.textContent=v??'';tr.append(td);return td;}
 function renderSummary(d){$('summary').replaceChildren();for(const [k,label] of metrics){const box=document.createElement('div'),n=document.createElement('strong');n.textContent=d.tonghop[k]??0;box.append(n,document.createTextNode(label));$('summary').append(box);}const t=document.createElement('table'),h=t.insertRow();cell(h,'Đơn vị','th');for(const [k,l] of metrics)cell(h,l,'th');for(const r of d.donvi){const tr=t.insertRow();cell(tr,r.donvi);for(const [k] of metrics)cell(tr,r[k]);}$('unitSummary').replaceChildren(t);}
@@ -439,7 +463,7 @@ function drawCharts(d){
 function exportReport(){if(!report)return;const rows=[['Đơn vị',...metrics.map(x=>x[1])],...report.donvi.map(r=>[r.donvi,...metrics.map(x=>r[x[0]])]),['Tổng',...metrics.map(x=>report.tonghop[x[0]])],[],['Tỉnh/Thành','Tổng đơn','Tổng khách','Đơn đã duyệt','Khách được duyệt'],...report.diaphuong.map(r=>[r.tinhthanhpho,r.tongdon,r.tongkhach,r.daduyet,r.khachdaduyet])];const quote=v=>{let s=String(v??'');if(/^[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};const blob=new Blob(['\ufeff'+rows.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='bao-cao-khach-tham.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 setInterval(()=>{
   if(token&&expiresAt&&Date.now()>=expiresAt){clearSession();message('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');return;}
-  loadData();
+  loadData(false);
 },5000);
 restoreSession();
 </script>
